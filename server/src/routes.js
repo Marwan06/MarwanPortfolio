@@ -219,6 +219,12 @@ router.post("/uploads", requireAdmin, (req, res, next) =>
         flag: "wx",
       });
 
+      console.info("UPLOAD SUCCESS:", {
+        filePath,
+        size: req.file.size,
+        exists: fs.existsSync(filePath),
+      });
+
       const origin = (
         process.env.PUBLIC_API_URL || `${req.protocol}://${req.get("host")}`
       ).replace(/\/$/, "");
