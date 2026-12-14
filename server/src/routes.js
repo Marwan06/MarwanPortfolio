@@ -1,9 +1,8 @@
 import { Router } from "express";
 import multer from "multer";
-import path from "node:path";
-import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { fileTypeFromBuffer } from "file-type";
+import sharp from "sharp";
 import rateLimit from "express-rate-limit";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -12,7 +11,7 @@ import Project from "./models/Project.js";
 import Message from "./models/Message.js";
 import Admin from "./models/Admin.js";
 import SiteSettings from "./models/SiteSettings.js";
-import { databaseState } from "./db.js";
+import { databaseState, getUploadBucket } from "./db.js";
 import {
   ApiError,
   requireAdmin,
@@ -21,9 +20,6 @@ import {
 } from "./middleware.js";
 
 const router = Router();
-
-const uploadDirectory = path.resolve(process.env.UPLOAD_DIR || "uploads");
-fs.mkdirSync(uploadDirectory, { recursive: true });
 
 const mediaUpload = multer({
   storage: multer.memoryStorage(),
@@ -173,6 +169,7 @@ router.put("/settings", requireAdmin, async (req, res) => {
   res.json(settings);
 });
 
+// Upload optimized images to MongoDB GridFS.
 router.post("/uploads", requireAdmin, (req, res, next) =>
   mediaUpload.single("file")(req, res, async (error) => {
     if (error) {
@@ -193,17 +190,15 @@ router.post("/uploads", requireAdmin, (req, res, next) =>
     try {
       const detectedType = await fileTypeFromBuffer(req.file.buffer);
 
-      const allowedTypes = {
-        "image/jpeg": "jpg",
-        "image/png": "png",
-        "image/webp": "webp",
-        "image/gif": "gif",
-        "image/avif": "avif",
-      };
+      const allowedTypes = [
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "image/gif",
+        "image/avif",
+      ];
 
-      const extension = allowedTypes[detectedType?.mime];
-
-      if (!extension) {
+      if (!allowedTypes.includes(detectedType?.mime)) {
         return next(
           new ApiError(
             400,
@@ -212,31 +207,91 @@ router.post("/uploads", requireAdmin, (req, res, next) =>
         );
       }
 
-      const filename = `${Date.now()}-${randomUUID()}.${extension}`;
-      const filePath = path.join(uploadDirectory, filename);
+      if (databaseState() !== 1) {
+        throw new ApiError(503, "Image storage is not connected.");
+      }
 
-      await fs.promises.writeFile(filePath, req.file.buffer, {
-        flag: "wx",
+      let optimizedBuffer;
+      let outputType;
+      let extension;
+
+      // Preserve animated GIFs instead of converting them into static images.
+      if (detectedType.mime === "image/gif") {
+        optimizedBuffer = req.file.buffer;
+        outputType = "image/gif";
+        extension = "gif";
+      } else {
+        optimizedBuffer = await sharp(req.file.buffer, {
+          limitInputPixels: 40_000_000,
+        })
+          .rotate()
+          .resize({
+            width: 1600,
+            height: 1200,
+            fit: "inside",
+            withoutEnlargement: true,
+          })
+          .webp({
+            quality: 80,
+            effort: 4,
+          })
+          .toBuffer();
+
+        outputType = "image/webp";
+        extension = "webp";
+      }
+
+      const filename = `${Date.now()}-${randomUUID()}.${extension}`;
+      const bucket = getUploadBucket();
+
+      const uploadStream = bucket.openUploadStream(filename, {
+        metadata: {
+          contentType: outputType,
+          originalName: req.file.originalname,
+          originalSize: req.file.size,
+          size: optimizedBuffer.length,
+          originalType: detectedType.mime,
+        },
       });
 
-      console.info("UPLOAD SUCCESS:", {
-        filePath,
-        size: req.file.size,
-        exists: fs.existsSync(filePath),
+      await new Promise((resolve, reject) => {
+        uploadStream.once("error", reject);
+        uploadStream.once("finish", resolve);
+        uploadStream.end(optimizedBuffer);
       });
 
       const origin = (
         process.env.PUBLIC_API_URL || `${req.protocol}://${req.get("host")}`
       ).replace(/\/$/, "");
 
+      const savedPercentage =
+        req.file.size > 0
+          ? Math.round((1 - optimizedBuffer.length / req.file.size) * 100)
+          : 0;
+
+      console.info("GRIDFS UPLOAD SUCCESS:", {
+        filename,
+        originalSize: req.file.size,
+        optimizedSize: optimizedBuffer.length,
+        savedPercentage,
+        contentType: outputType,
+      });
+
       return res.status(201).json({
         url: `${origin}/uploads/${encodeURIComponent(filename)}`,
         name: req.file.originalname,
-        size: req.file.size,
-        type: detectedType.mime,
+        size: optimizedBuffer.length,
+        originalSize: req.file.size,
+        type: outputType,
       });
     } catch (uploadError) {
-      return next(uploadError);
+      if (uploadError instanceof ApiError) {
+        return next(uploadError);
+      }
+
+      console.error("Image processing/upload failed:", uploadError);
+
+      return next(new ApiError(400, "Image processing or upload failed."));
     }
   }),
 );
