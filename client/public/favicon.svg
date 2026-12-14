@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Marwan Portfolio">
+  <rect width="64" height="64" rx="14" fill="#0b1120"/>
+  <path d="M15 45V19h7l10 13 10-13h7v26h-7V30L32 43 22 30v15z" fill="#5eead4"/>
+  <path d="M15 49h34" stroke="#fcd34d" stroke-width="3" stroke-linecap="round"/>
+</svg>

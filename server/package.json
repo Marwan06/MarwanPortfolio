@@ -1,0 +1,27 @@
+{
+  "name": "marwan-portfolio-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "seed": "node src/seed.js",
+    "reset-admin": "node src/reset-admin.js",
+    "verify-config": "node src/verify-config.js",
+    "check": "node --check src/index.js && node --check src/routes.js && node --check src/seed.js && node --check src/reset-admin.js && node --test"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^9.13.4",
+    "multer": "^2.0.2",
+    "nodemailer": "^10.6.7"
+  }
+}

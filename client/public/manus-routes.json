@@ -1,0 +1,7 @@
+{
+  "routes": [
+    { "path": "/", "title": "Personal portfolio", "type": "public" },
+    { "path": "/admin/login", "title": "Administrator sign-in", "type": "public" },
+    { "path": "/admin", "title": "Portfolio dashboard", "type": "protected" }
+  ]
+}
