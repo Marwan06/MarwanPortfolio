@@ -18,7 +18,7 @@ import {
   Workflow,
   X,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import DisplayControls from "../components/DisplayControls.jsx";
 import { useI18n } from "../i18n.jsx";
 import { api } from "../api";
@@ -45,6 +45,7 @@ function IconFor({ icon }) {
 }
 export default function PortfolioPage() {
   const { t, language } = useI18n();
+  const navigate = useNavigate();
   const [projects, setProjects] = useState([]);
   const [site, setSite] = useState(profile);
   const [projectState, setProjectState] = useState("loading");
@@ -59,6 +60,15 @@ export default function PortfolioPage() {
   });
   const [formState, setFormState] = useState("idle");
   const [formError, setFormError] = useState("");
+  const openProject = (project) => {
+    navigate(`/projects/${getProjectSlug(project)}`);
+  };
+  const handleProjectCardKeyDown = (event, project) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openProject(project);
+    }
+  };
   useEffect(() => {
     let active = true;
     Promise.all([api.getProjects(), api.getSettings()])
@@ -506,52 +516,78 @@ export default function PortfolioPage() {
                 <article
                   className="project-card"
                   key={project._id || project.id || i}
+                  role="link"
+                  tabIndex={0}
+                  aria-label={`${language === "ar" ? "فتح دراسة مشروع" : "Open case study"}: ${getLocalizedProject(project, language).title}`}
+                  onClick={(event) => {
+                    if (
+                      event.target.closest("a, button, input, textarea, select")
+                    )
+                      return;
+                    openProject(project);
+                  }}
+                  onKeyDown={(event) =>
+                    handleProjectCardKeyDown(event, project)
+                  }
                 >
                   <div className="project-preview">
-                    {
-                      <img
-                        className="project-image"
-                        src={project.imageUrl || getProjectImage(project)}
-                        alt={`${getLocalizedProject(project, language).title} preview`}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    }
-                    <div className="preview-grid" />
-                    <div className="preview-terminal">
-                      <span className="mono">{`// ${String(
-                        project.title || "project",
-                      )
-                        .toLowerCase()
-                        .replaceAll(" ", "-")}`}</span>
-                      <div>
-                        <span className="syntax-purple">const</span>{" "}
-                        <span className="syntax-teal">project</span> ={" "}
-                        <span className="syntax-yellow">
-                          {JSON.stringify(
-                            getLocalizedProject(project, language).title ||
-                              project.title ||
-                              "Project",
-                          )}
+                    <img
+                      className="project-image"
+                      src={project.imageUrl || getProjectImage(project)}
+                      alt={`${getLocalizedProject(project, language).title} preview`}
+                      onError={(event) => {
+                        if (
+                          !event.currentTarget.src.endsWith("/og-image.png")
+                        ) {
+                          event.currentTarget.src = "/og-image.png";
+                        }
+                      }}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                    <div className="project-preview-shade" />
+                    <div className="preview-code-window" aria-hidden="true">
+                      <div className="preview-window-bar">
+                        <span className="preview-window-dots">
+                          <i />
+                          <i />
+                          <i />
                         </span>
-                        ;
-                      </div>
-                      <div>
-                        <span className="syntax-purple">const</span>{" "}
-                        <span className="syntax-teal">stack</span> = [
-                        <span className="syntax-yellow">
-                          {(project.techStack || [])
-                            .map((item) =>
-                              JSON.stringify(
-                                typeof item === "string" ? item : item?.name,
-                              ),
-                            )
-                            .filter(Boolean)
-                            .join(", ")}
+                        <span className="preview-window-title mono">
+                          {String(project.title || "project")
+                            .toLowerCase()
+                            .replaceAll(" ", "-")}
                         </span>
-                        ];
                       </div>
-                      <span className="preview-cursor" />
+                      <div className="preview-code-body mono">
+                        <div>
+                          <span className="syntax-purple">const</span>{" "}
+                          <span className="syntax-teal">project</span> ={" "}
+                          <span className="syntax-yellow">
+                            {JSON.stringify(
+                              getLocalizedProject(project, language).title ||
+                                project.title ||
+                                "Project",
+                            )}
+                          </span>
+                          ;
+                        </div>
+                        <div>
+                          <span className="syntax-purple">stack</span> = [
+                          <span className="syntax-yellow">
+                            {(project.techStack || [])
+                              .slice(0, 4)
+                              .map((item) =>
+                                JSON.stringify(
+                                  typeof item === "string" ? item : item?.name,
+                                ),
+                              )
+                              .filter(Boolean)
+                              .join(", ")}
+                          </span>
+                          ];
+                        </div>
+                      </div>
                     </div>
                     <span className="project-number">
                       {String(i + 1).padStart(2, "0")}
